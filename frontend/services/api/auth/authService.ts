@@ -4,6 +4,20 @@ import { User } from '../../../types';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { auth, firebaseConfigError } from '../../../lib/firebase';
 
+const resolveSupervisorId = (source: any): string | null => {
+  return source?.supervisorId ?? source?.pastorId ?? source?.discipuladorId ?? null;
+};
+
+const parseBooleanFlag = (value: unknown): boolean => {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value === 1;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    return normalized === 'true' || normalized === '1' || normalized === 'sim' || normalized === 'cursando';
+  }
+  return false;
+};
+
 // Adaptador para converter resposta da API para o tipo User
 const adaptUserFromAPI = (apiUser: any): User => {
   if (!apiUser || !apiUser.id) {
@@ -21,20 +35,27 @@ const adaptUserFromAPI = (apiUser: any): User => {
     }
   }
 
+  const supervisorId = resolveSupervisorId(apiUser);
+  const hasUV =
+    parseBooleanFlag(apiUser.universidadeVida) ||
+    parseBooleanFlag(apiUser.universidadeDaVida) ||
+    parseBooleanFlag(apiUser.universidadeDeVida) ||
+    parseBooleanFlag(apiUser.g12);
+
   return {
     id: apiUser.id,
     name: apiUser.nome || apiUser.name || '',
     role: apiUser.funcao || apiUser.role || 'DISCIPULO',
     email: apiUser.email || '',
     senha: apiUser.senha,
-    pastorId: apiUser.supervisorId || apiUser.pastorId,
-    discipuladorId: apiUser.supervisorId || apiUser.discipuladorId,
+    pastorId: supervisorId,
+    discipuladorId: supervisorId,
     contato: apiUser.telefone || apiUser.contato || '',
     ministerio: apiUser.ministerio?.nome || apiUser.ministerio || '',
     atividade: apiUser.nivelAtividade || apiUser.atividade || 3,
     batizado: apiUser.batizado === true || apiUser.batizado === 'true',
-    g12: apiUser.universidadeVida === true || apiUser.g12 === true,
-    universidadeDaVida: (apiUser.universidadeVida === true || apiUser.g12 === true) ? 'Sim' : 'Não',
+    g12: hasUV,
+    universidadeDaVida: hasUV ? 'Sim' : 'Não',
     capacitacaoDestino: apiUser.capacitacaoDestino1 ? 'Nível 1' : 
                         apiUser.capacitacaoDestino2 ? 'Nível 2' : 
                         apiUser.capacitacaoDestino3 ? 'Nível 3' : 'Não Iniciou',

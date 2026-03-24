@@ -21,6 +21,15 @@ npm run dev
 
 Copie `.env.example` para `.env` e configure as chaves do Firebase Web SDK.
 
+### Teste local sem backend/login
+
+Para abrir o frontend sem depender do backend e sem login real:
+
+1. Defina `VITE_LOCAL_TEST_MODE=true` no `.env` do frontend.
+2. Execute `npm run dev`.
+
+Nesse modo, o app cria um usuario local (ADM) automaticamente e carrega dados mock de `constants.ts`.
+
 O frontend usa `VITE_API_URL=/api` por padrao para funcionar junto com o backend no monolito.
 
 ## Integracao

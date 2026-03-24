@@ -20,9 +20,14 @@
       "@/*": ["./*"],
       "@application/*": ["application/*"],
       "@domain/*": ["domain/*"],
+      "@errors/*": ["errors/*"],
+      "@http/*": ["http/*"],
       "@infrastructure/*": ["infrastructure/*"],
+      "@repositories/*": ["repositories/*"],
+      "@services/*": ["services/*"],
       "@shared/*": ["shared/*"],
-      "@config/*": ["config/*"]
+      "@config/*": ["config/*"],
+      "@validators/*": ["validators/*"]
     }
   },
   "include": ["src/**/*"],

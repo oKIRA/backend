@@ -4,6 +4,21 @@ import { User } from '../types';
 import { authService } from '../services/api';
 import { auth, firebaseConfigError } from '../lib/firebase';
 
+const LOCAL_TEST_MODE = import.meta.env.VITE_LOCAL_TEST_MODE === 'true';
+
+const getLocalTestUser = (): User => ({
+  id: 'local-adm',
+  name: 'Admin Local',
+  role: 'ADM',
+  email: 'local@alianca.com',
+  atividade: 5,
+  batizado: true,
+  g12: true,
+  universidadeDaVida: 'Sim',
+  capacitacaoDestino: 'Concluído',
+  sexo: 'M',
+});
+
 interface AuthContextType {
   user: User | null;
   token: string | null;
@@ -26,6 +41,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   // Verificar autenticacao via Firebase ao carregar o app
   useEffect(() => {
+    if (LOCAL_TEST_MODE) {
+      setToken('local-test-token');
+      setUser(getLocalTestUser());
+      setIsLoading(false);
+      return;
+    }
+
     if (!auth) {
       console.error(firebaseConfigError || 'Firebase nao configurado.');
       setToken(null);
@@ -61,6 +83,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, []);
 
   const login = async (email: string, senha: string) => {
+    if (LOCAL_TEST_MODE) {
+      void email;
+      void senha;
+      setToken('local-test-token');
+      setUser(getLocalTestUser());
+      return;
+    }
+
     try {
       const response = await authService.login(email, senha);
       setToken(response.token);
@@ -74,6 +104,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   const logout = async () => {
+    if (LOCAL_TEST_MODE) {
+      setToken(null);
+      setUser(null);
+      return;
+    }
+
     try {
       await authService.logout();
     } catch (error) {
@@ -85,6 +121,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   const refreshUser = async () => {
+    if (LOCAL_TEST_MODE) {
+      setToken('local-test-token');
+      setUser(getLocalTestUser());
+      return;
+    }
+
     if (!auth) {
       throw new Error(firebaseConfigError || 'Firebase nao configurado.');
     }

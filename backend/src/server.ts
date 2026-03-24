@@ -4,9 +4,9 @@ import fs from 'fs';
 import path from 'path';
 import rateLimit from 'express-rate-limit';
 import { env } from '@config/env';
-import { router } from '@infrastructure/http/routes';
-import { errorHandler } from '@infrastructure/http/middlewares/errorHandler';
-import { db } from '@infrastructure/database/firebase/client';
+import { router } from '@http/routes';
+import { errorHandler } from '@http/middlewares/errorHandler';
+import { db } from '@infrastructure/firebase/client';
 
 const app = express();
 

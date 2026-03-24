@@ -17,6 +17,8 @@
 - `DELETE /api/usuarios/:id` - Desativar usuário
 - `PATCH /api/usuarios/:id/promover` - Promover usuário
 - `PATCH /api/usuarios/:id/senha` - Alterar senha
+- `GET /api/usuarios/relatorio/exportar` - Exportar relatório CSV (ADM/PASTOR)
+- `POST /api/usuarios/importar-excel` - Importar usuários por Excel (ADM)
 
 ### 📊 Dashboard
 - `GET /api/dashboard/estatisticas` - Estatísticas
@@ -211,6 +213,37 @@ $hierarquia.discipulos_diretos
 ```powershell
 Invoke-RestMethod -Uri "http://localhost:3000/api/usuarios/$joaoId" -Method Delete -Headers $headers
 Write-Host "✅ Usuário desativado com sucesso" -ForegroundColor Green
+```
+
+---
+
+### 13. Exportar Relatório CSV (ADM/PASTOR)
+
+```powershell
+$csv = Invoke-WebRequest -Uri "http://localhost:3000/api/usuarios/relatorio/exportar" -Method Get -Headers $headers
+[System.IO.File]::WriteAllBytes(".\relatorio-usuarios.csv", $csv.Content)
+Write-Host "✅ Relatório salvo em relatorio-usuarios.csv" -ForegroundColor Green
+```
+
+---
+
+### 14. Importar Usuários por Excel (ADM)
+
+Campos recomendados na planilha (linha de cabeçalho):
+- `nome`, `email`, `senha`, `genero`
+
+Campos opcionais:
+- `funcao`, `telefone`, `dataNascimento`, `supervisorId`, `ministerio`, `ministerioId`, `batizado`, `universidadeVida`, `capacitacaoDestino1`, `capacitacaoDestino2`, `capacitacaoDestino3`, `nivelAtividade`
+
+Observações:
+- `genero` aceita `M` ou `F`
+- `funcao` aceita `ADM`, `PASTOR`, `DISCIPULADOR`, `DISCIPULO`
+- `batizado` e campos booleanos aceitam `true/false`, `sim/nao`, `1/0`
+
+```bash
+curl -X POST "http://localhost:3000/api/usuarios/importar-excel" \
+    -H "Authorization: Bearer SEU_TOKEN" \
+    -F "file=@usuarios.xlsx"
 ```
 
 ---

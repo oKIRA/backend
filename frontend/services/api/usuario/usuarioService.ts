@@ -1,6 +1,20 @@
 import { api } from '../axiosConfig';
 import { User, UserId } from '../../../types';
-import { PaginatedResponse } from './types';
+import { ImportacaoExcelResponse, PaginatedResponse } from './types';
+
+const resolveSupervisorId = (source: any): string | null => {
+  return source?.supervisorId ?? source?.pastorId ?? source?.discipuladorId ?? null;
+};
+
+const parseBooleanFlag = (value: unknown): boolean => {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value === 1;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    return normalized === 'true' || normalized === '1' || normalized === 'sim' || normalized === 'cursando';
+  }
+  return false;
+};
 
 // Adaptador para converter resposta da API para o tipo User
 const adaptUserFromAPI = (apiUser: any): User => {
@@ -12,9 +26,13 @@ const adaptUserFromAPI = (apiUser: any): User => {
 
   // Verificar universidade da vida (pode vir como boolean, string ou número)
   // ATENÇÃO: O campo na API é "universidadeVida" (sem "De")
-  const hasUV = apiUser.universidadeVida === true || 
-                apiUser.universidadeVida === 'true' || 
-                apiUser.universidadeVida === 1;
+  const hasUV =
+    parseBooleanFlag(apiUser.universidadeVida) ||
+    parseBooleanFlag(apiUser.universidadeDaVida) ||
+    parseBooleanFlag(apiUser.universidadeDeVida) ||
+    parseBooleanFlag(apiUser.g12);
+
+  const supervisorId = resolveSupervisorId(apiUser);
 
   // Converter data de nascimento de ISO para YYYY-MM-DD
   let dataNascimento = apiUser.dataNascimento;
@@ -29,15 +47,15 @@ const adaptUserFromAPI = (apiUser: any): User => {
 
   return {
     id: apiUser.id,
-    name: apiUser.nome,
-    role: apiUser.funcao,
-    email: apiUser.email,
+    name: apiUser.nome || apiUser.name || '',
+    role: apiUser.funcao || apiUser.role || 'DISCIPULO',
+    email: apiUser.email || '',
     senha: apiUser.senha,
-    pastorId: apiUser.supervisorId,
-    discipuladorId: apiUser.supervisorId,
-    contato: apiUser.telefone,
+    pastorId: supervisorId,
+    discipuladorId: supervisorId,
+    contato: apiUser.telefone || apiUser.contato || '',
     ministerio: apiUser.ministerio?.nome || apiUser.ministerio || '',
-    atividade: apiUser.nivelAtividade || 3,
+    atividade: apiUser.nivelAtividade || apiUser.atividade || 3,
     batizado: apiUser.batizado === true,
     g12: hasUV,
     universidadeDaVida: hasUV ? 'Sim' : 'Não',
@@ -49,6 +67,17 @@ const adaptUserFromAPI = (apiUser: any): User => {
 
 // Adaptador para converter User do frontend para o formato da API
 const adaptUserToAPI = (user: Partial<User>): any => {
+  const userWithAliases = user as Partial<User> & {
+    supervisorId?: UserId | null;
+    universidadeVida?: boolean | string | number;
+  };
+
+  const hasUV =
+    parseBooleanFlag(userWithAliases.universidadeVida) ||
+    parseBooleanFlag(user.g12) ||
+    user.universidadeDaVida === 'Sim' ||
+    user.universidadeDaVida === 'Cursando';
+
   const payload: any = {
     nome: user.name,
     email: user.email,
@@ -57,7 +86,7 @@ const adaptUserToAPI = (user: Partial<User>): any => {
     ministerio: user.ministerio,
     nivelAtividade: user.atividade,
     batizado: user.batizado,
-    universidadeVida: user.g12 || user.universidadeDaVida === 'Sim', // SEM "De"
+    universidadeVida: hasUV, // SEM "De"
     funcao: user.role,
   };
 
@@ -68,7 +97,7 @@ const adaptUserToAPI = (user: Partial<User>): any => {
   }
 
   // Adicionar supervisorId apenas se fornecido (como string)
-  const supervisorId = user.pastorId || user.discipuladorId;
+  const supervisorId = userWithAliases.supervisorId || user.pastorId || user.discipuladorId;
   if (supervisorId) {
     payload.supervisorId = supervisorId;
   }
@@ -97,12 +126,6 @@ export const usuarioService = {
    */
   async listar(): Promise<User[]> {
     const response = await api.get<PaginatedResponse<any>>('/usuarios');
-    console.log('Dados RAW da API:', response.data.data.map((u: any) => ({
-      nome: u.nome,
-      universidadeDeVida: u.universidadeDeVida,
-      universidadeVida: u.universidadeVida,
-      allKeys: Object.keys(u)
-    })));
     const users = response.data.data.map(adaptUserFromAPI);
     return users;
   },
@@ -153,5 +176,29 @@ export const usuarioService = {
    */
   async atualizarSenha(id: UserId, senhaAtual: string, novaSenha: string): Promise<void> {
     await api.patch(`/usuarios/${id}/senha`, { senhaAtual, novaSenha });
+  },
+
+  /**
+   * Exportar relatório CSV de usuários
+   */
+  async exportarRelatorioCSV(): Promise<Blob> {
+    const response = await api.get('/usuarios/relatorio/exportar', { responseType: 'blob' });
+    return response.data;
+  },
+
+  /**
+   * Importar usuários via arquivo Excel
+   */
+  async importarExcel(file: File): Promise<ImportacaoExcelResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await api.post<ImportacaoExcelResponse>('/usuarios/importar-excel', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+
+    return response.data;
   },
 };

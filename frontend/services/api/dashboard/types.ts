@@ -1,12 +1,22 @@
 export interface DashboardEstatisticas {
-  totalUsuarios: number;
-  totalPastores: number;
-  totalDiscipuladores: number;
-  totalDiscipulos: number;
-  usuariosAtivos: number;
-  batizados: number;
-  g12: number;
-  [key: string]: any;
+  totais: {
+    discipulos: number;
+    g12_diretos: number;
+    celula: number;
+    rede_completa: number;
+  };
+  espirituais: {
+    batizados: number;
+    universidade_vida: number;
+    capacitacao_destino_1: number;
+    capacitacao_destino_2: number;
+    capacitacao_destino_3: number;
+  };
+  demograficos: {
+    homens: number;
+    mulheres: number;
+    faixas_etarias: Record<string, number>;
+  };
 }
 
 export interface HierarquiaNode {

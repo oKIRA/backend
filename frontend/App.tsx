@@ -1,9 +1,9 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
     Users, User, Plus, LogOut, LayoutDashboard, X, Edit, Network,
     Briefcase, Crown, BookOpen, Menu, Calendar, Activity, FolderOpen,
     ArrowLeft, Moon, Sun, ListFilter, Medal, ArrowDown, Lock, Eye, EyeOff,
-    Filter, Heart, Smile, Globe, BarChart2, Mail, Check, Copy, ArrowUpRight, Book, Sparkles, ShieldCheck, Award, GraduationCap, Search, Languages
+    Filter, Heart, Smile, Globe, BarChart2, Mail, Check, Copy, ArrowUpRight, Book, Sparkles, ShieldCheck, Award, GraduationCap, Search, Languages, Upload
 } from 'lucide-react';
 
 import { User as UserType, Role, ViewState, UserId } from './types';
@@ -15,8 +15,18 @@ import { MobileUserCard } from './components/users/MobileUserCard';
 import { PreparacaoEstudo } from './components/study/PreparacaoEstudo';
 import { useAuth } from './contexts/AuthContext';
 import { useLanguage } from './contexts/LanguageContext';
-import { usuarioService, dashboardService } from './services/api';
-import shepherLogo from './assets/shepher-logo.svg';
+import { usuarioService, dashboardService, DashboardEstatisticas } from './services/api';
+import { INITIAL_USERS, INITIAL_DISCIPLES } from './constants';
+import shepherLogo from './assets/shepher_logo.png';
+
+const LOCAL_TEST_MODE = import.meta.env.VITE_LOCAL_TEST_MODE === 'true';
+
+const normalizeLocalUser = (u: any): UserType => ({
+    ...u,
+    id: String(u.id),
+    pastorId: u.pastorId != null ? String(u.pastorId) : null,
+    discipuladorId: u.discipuladorId != null ? String(u.discipuladorId) : null,
+});
 
 export default function App() {
     const { user, login, logout, isLoading } = useAuth();
@@ -44,6 +54,9 @@ export default function App() {
     // Personal Filters State
     const [filterGender, setFilterGender] = useState<string | null>(null);
     const [filterAge, setFilterAge] = useState<string | null>(null);
+    const [dashboardStats, setDashboardStats] = useState<DashboardEstatisticas | null>(null);
+    const [isImportingExcel, setIsImportingExcel] = useState(false);
+    const excelInputRef = useRef<HTMLInputElement | null>(null);
 
     const networkDisciples = useMemo(() => {
         if (!user) return [];
@@ -174,6 +187,49 @@ export default function App() {
         return 0;
     };
 
+    const getDashboardValue = (key: string): number => {
+        const localTotal = getStatData('TODOS').length;
+        const localBaptized = networkDisciples.filter(d => d.batizado).length;
+
+        if (!dashboardStats) {
+            if (key === 'total') return localTotal;
+            if (key === 'g12') return getStatData('G12').length;
+            if (key === 'celula') return getStatData('CELULA').length;
+            if (key === 'real144') return getStatData('REAL_144').length;
+            if (key === 'batizados') return localBaptized;
+            if (key === 'naoBatizados') return networkDisciples.filter(d => !d.batizado).length;
+            if (key === 'uv') return getCountByCourse('UV');
+            if (key === 'naoIniciouUV') return networkDisciples.filter(d => d.universidadeDaVida === 'Não').length;
+            if (key === 'cd1') return getCountByCourse('CD1');
+            if (key === 'cd2') return getCountByCourse('CD2');
+            if (key === 'cd3') return getCountByCourse('CD3');
+            if (key === 'naoIniciouCD') return networkDisciples.filter(d => d.capacitacaoDestino === 'Não Iniciou').length;
+            return 0;
+        }
+
+        const total = dashboardStats.totais.rede_completa;
+        const batizados = dashboardStats.espirituais.batizados;
+        const uv = dashboardStats.espirituais.universidade_vida;
+        const cd1 = dashboardStats.espirituais.capacitacao_destino_1;
+        const cd2 = dashboardStats.espirituais.capacitacao_destino_2;
+        const cd3 = dashboardStats.espirituais.capacitacao_destino_3;
+
+        if (key === 'total') return total;
+        if (key === 'g12') return dashboardStats.totais.g12_diretos;
+        if (key === 'celula') return dashboardStats.totais.celula;
+        if (key === 'real144') return Math.max(0, total - dashboardStats.totais.g12_diretos);
+        if (key === 'batizados') return batizados;
+        if (key === 'naoBatizados') return Math.max(0, total - batizados);
+        if (key === 'uv') return uv;
+        if (key === 'naoIniciouUV') return Math.max(0, total - uv);
+        if (key === 'cd1') return cd1;
+        if (key === 'cd2') return cd2;
+        if (key === 'cd3') return cd3;
+        if (key === 'naoIniciouCD') return Math.max(0, total - cd1 - cd2 - cd3);
+
+        return 0;
+    };
+
     const getSupervisorName = (id?: UserId | null) => {
         if (!id) return 'N/A';
         const supervisor = usersDb.find(u => u.id === id);
@@ -182,6 +238,14 @@ export default function App() {
 
     // Carregar usuários da API
     const loadUsuarios = async () => {
+        if (LOCAL_TEST_MODE) {
+            const localLeaders = INITIAL_USERS.map(normalizeLocalUser).filter(u => u.role !== 'DISCIPULO');
+            const localDisciples = INITIAL_DISCIPLES.map(normalizeLocalUser).filter(u => u.role === 'DISCIPULO');
+            setUsersDb(localLeaders);
+            setDisciplesDb(localDisciples);
+            return;
+        }
+
         try {
             const usuarios = await usuarioService.listar();
             // Separar usuários em pastores/líderes e discípulos
@@ -194,10 +258,25 @@ export default function App() {
         }
     };
 
+    const loadDashboardStats = async () => {
+        if (LOCAL_TEST_MODE) {
+            setDashboardStats(null);
+            return;
+        }
+
+        try {
+            const stats = await dashboardService.obterEstatisticas();
+            setDashboardStats(stats);
+        } catch (error) {
+            console.error('Erro ao carregar estatísticas do dashboard:', error);
+            setDashboardStats(null);
+        }
+    };
+
     // Carregar usuários quando o user estiver disponível
     useEffect(() => {
         if (user && !isLoading) {
-            loadUsuarios();
+            Promise.all([loadUsuarios(), loadDashboardStats()]);
             // Se o usuário está autenticado e a view ainda está em login, mudar para dashboard
             if (view === 'login') {
                 setView('dashboard');
@@ -223,10 +302,75 @@ export default function App() {
         try {
             await usuarioService.deletar(id);
             // Recarregar lista de usuários após deletar
-            await loadUsuarios();
+            await Promise.all([loadUsuarios(), loadDashboardStats()]);
         } catch (error) {
             console.error('Erro ao deletar usuário:', error);
             alert('Erro ao deletar usuário. Tente novamente.');
+        }
+    };
+
+    const handleExportarRelatorio = async () => {
+        if (LOCAL_TEST_MODE) {
+            alert('Exportação indisponível no modo local sem backend.');
+            return;
+        }
+
+        try {
+            const blob = await usuarioService.exportarRelatorioCSV();
+            const url = window.URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            const stamp = new Date().toISOString().slice(0, 10);
+            anchor.href = url;
+            anchor.download = `relatorio-usuarios-${stamp}.csv`;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (error) {
+            console.error('Erro ao exportar relatório:', error);
+            alert('Não foi possível exportar o relatório.');
+        }
+    };
+
+    const handleAbrirImportacao = () => {
+        excelInputRef.current?.click();
+    };
+
+    const handleImportarExcel = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+
+        if (!file) return;
+
+        if (LOCAL_TEST_MODE) {
+            alert('Importação indisponível no modo local sem backend.');
+            return;
+        }
+
+        try {
+            setIsImportingExcel(true);
+            const resultado = await usuarioService.importarExcel(file);
+            await Promise.all([loadUsuarios(), loadDashboardStats()]);
+
+            const resumo = [
+                `Total de linhas: ${resultado.totalLinhas}`,
+                `Criados: ${resultado.criados}`,
+                `Erros: ${resultado.erros.length}`,
+            ];
+            if (resultado.erros.length > 0) {
+                const preview = resultado.erros
+                    .slice(0, 5)
+                    .map((e) => `Linha ${e.linha}: ${e.motivo}`)
+                    .join('\n');
+                resumo.push('', 'Primeiros erros:', preview);
+            }
+
+            alert(resumo.join('\n'));
+        } catch (error) {
+            console.error('Erro ao importar Excel:', error);
+            alert('Não foi possível importar o Excel. Verifique o arquivo e tente novamente.');
+        } finally {
+            setIsImportingExcel(false);
         }
     };
     
@@ -276,7 +420,7 @@ export default function App() {
             }
 
             // Recarregar lista de usuários após salvar
-            await loadUsuarios();
+            await Promise.all([loadUsuarios(), loadDashboardStats()]);
             
             if (formType === 'PASTOR') setView('pastors');
             else if (formType === 'DISCIPULADOR') setView('leaders');
@@ -423,12 +567,11 @@ export default function App() {
                             </button>
                         </div>
                         
-                        <div className="w-24 h-24 md:w-32 md:h-32 mx-auto mb-6 md:mb-8 shadow-xl shadow-blue-500/30 rotate-3 transform hover:rotate-6 transition duration-500 rounded-[1.5rem] md:rounded-[2rem] overflow-hidden bg-white">
+                        <div className="w-24 h-24 md:w-32 md:h-32 mx-auto mb-6 md:mb-8 shadow-xl shadow-blue-500/30 rotate-3 transform hover:rotate-6 transition duration-500 rounded-[1.5rem] md:rounded-[2rem] overflow-hidden bg-black p-1">
                             <img 
                                 src={shepherLogo}
                                 alt="Logo Ministério Aliança" 
-                                className="w-full h-full object-cover"
-                                onError={(e: any) => {e.target.onerror = null; e.target.parentElement.innerHTML = '<div class="w-full h-full bg-blue-600 flex items-center justify-center text-white"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg></div>'}}
+                                className="w-full h-full object-contain"
                             />
                         </div>
                         
@@ -514,11 +657,11 @@ export default function App() {
                 <aside className={`fixed lg:static inset-y-0 left-0 z-[60] w-80 bg-white dark:bg-slate-800 border-r border-gray-100 dark:border-slate-700 transform transition-transform duration-300 lg:transform-none shadow-2xl lg:shadow-none ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} print-hidden`}>
                     <div className="p-8 h-full flex flex-col">
                         <div className="flex items-center gap-4 text-blue-700 dark:text-blue-400 mb-12 px-2">
-                            <div className="w-12 h-12 rounded-2xl overflow-hidden shadow-lg shadow-blue-500/30 bg-white flex-shrink-0">
+                            <div className="w-12 h-12 rounded-2xl overflow-hidden shadow-lg shadow-blue-500/30 bg-black p-1 flex-shrink-0">
                                 <img 
                                     src={shepherLogo}
                                     alt="Logo" 
-                                    className="w-full h-full object-cover"
+                                    className="w-full h-full object-contain"
                                 />
                             </div>
                             <div><span className="text-2xl font-black tracking-tighter text-gray-900 dark:text-white block leading-none">Aliança</span><span className="text-xs font-bold text-gray-400 tracking-widest uppercase">Dashboard</span></div>
@@ -584,7 +727,35 @@ export default function App() {
                             <button onClick={() => setMobileMenuOpen(true)} className="p-3 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 lg:hidden text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-700 active:scale-95 transition"><Menu /></button>
                             <div><h1 className="text-2xl md:text-3xl font-black text-gray-900 dark:text-white tracking-tight">{t.common.hello}, {user.name.split(' ')[0]} <span className="text-3xl md:text-4xl inline-block hover:animate-spin">👋</span></h1><p className="text-gray-400 font-medium text-sm md:text-base">{t.common.welcomeMessage}</p></div>
                         </div>
-                        <div className="flex flex-col sm:flex-row items-center gap-3 md:gap-5 w-full md:w-auto bg-white dark:bg-slate-800 p-2 rounded-[1.5rem] shadow-sm border border-gray-100/50 dark:border-slate-700"><div className="flex items-center gap-3 px-4 py-2 w-full sm:w-auto justify-end sm:justify-start"><div className="text-right hidden sm:block"><p className="text-sm font-bold text-gray-800 dark:text-white leading-none">{user.name}</p><p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{user.role}</p></div><AvatarPlaceholder name={user.name} size="md" /></div></div>
+                        <div className="flex flex-col sm:flex-row items-center gap-3 md:gap-5 w-full md:w-auto bg-white dark:bg-slate-800 p-2 rounded-[1.5rem] shadow-sm border border-gray-100/50 dark:border-slate-700">
+                            <input
+                                ref={excelInputRef}
+                                type="file"
+                                accept=".xlsx,.xls"
+                                className="hidden"
+                                onChange={handleImportarExcel}
+                            />
+                            {(user.role === 'ADM' || user.role === 'PASTOR') && (
+                                <button
+                                    onClick={handleExportarRelatorio}
+                                    className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold border border-gray-200 dark:border-slate-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700 transition flex items-center justify-center gap-2"
+                                    title="Exportar relatório CSV"
+                                >
+                                    <ArrowDown size={14} /> Exportar CSV
+                                </button>
+                            )}
+                            {user.role === 'ADM' && (
+                                <button
+                                    onClick={handleAbrirImportacao}
+                                    disabled={isImportingExcel}
+                                    className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition flex items-center justify-center gap-2 disabled:opacity-60"
+                                    title="Importar usuários por Excel"
+                                >
+                                    <Upload size={14} /> {isImportingExcel ? 'Importando...' : 'Importar Excel'}
+                                </button>
+                            )}
+                            <div className="flex items-center gap-3 px-4 py-2 w-full sm:w-auto justify-end sm:justify-start"><div className="text-right hidden sm:block"><p className="text-sm font-bold text-gray-800 dark:text-white leading-none">{user.name}</p><p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{user.role}</p></div><AvatarPlaceholder name={user.name} size="md" /></div>
+                        </div>
                     </header>
 
                     {view === 'leaders' && (
@@ -664,7 +835,7 @@ export default function App() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mb-4 md:mb-6">
                                     <StatCard 
                                         title={t.dashboard.g12Disciples} 
-                                        value={getStatData('G12').length} 
+                                        value={getDashboardValue('g12')} 
                                         icon={Users} 
                                         colorBg="bg-blue-600" 
                                         shadowColor="shadow-blue-200" 
@@ -673,7 +844,7 @@ export default function App() {
                                     />
                                     <StatCard 
                                         title={t.dashboard.cellDisciples} 
-                                        value={getStatData('CELULA').length} 
+                                        value={getDashboardValue('celula')} 
                                         icon={User} 
                                         colorBg="bg-emerald-500" 
                                         shadowColor="shadow-emerald-200" 
@@ -682,7 +853,7 @@ export default function App() {
                                     />
                                     <StatCard 
                                         title={t.dashboard.disciples144} 
-                                        value={getStatData('REAL_144').length} 
+                                        value={getDashboardValue('real144')} 
                                         icon={Network} 
                                         colorBg="bg-purple-600" 
                                         shadowColor="shadow-purple-200" 
@@ -691,7 +862,7 @@ export default function App() {
                                     />
                                     <StatCard 
                                         title={t.dashboard.allDisciples} 
-                                        value={getStatData('TODOS').length} 
+                                        value={getDashboardValue('total')} 
                                         icon={Globe} 
                                         colorBg="bg-pink-600" 
                                         shadowColor="shadow-pink-200" 
@@ -702,7 +873,7 @@ export default function App() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
                                     <StatCard 
                                         title={t.dashboard.baptized} 
-                                        value={networkDisciples.filter(d => d.batizado).length} 
+                                        value={getDashboardValue('batizados')} 
                                         icon={Book} 
                                         colorBg="bg-violet-600" 
                                         shadowColor="shadow-violet-200" 
@@ -711,7 +882,7 @@ export default function App() {
                                     />
                                     <StatCard 
                                         title={t.dashboard.notBaptized} 
-                                        value={networkDisciples.filter(d => !d.batizado).length} 
+                                        value={getDashboardValue('naoBatizados')} 
                                         icon={User} 
                                         colorBg="bg-red-500" 
                                         shadowColor="shadow-red-200" 
@@ -728,7 +899,7 @@ export default function App() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6 mb-4 md:mb-6">
                                     <StatCard 
                                         title={t.dashboard.uv} 
-                                        value={getCountByCourse('UV')} 
+                                        value={getDashboardValue('uv')} 
                                         icon={GraduationCap} 
                                         colorBg="bg-lime-400" 
                                         shadowColor="shadow-lime-200" 
@@ -737,7 +908,7 @@ export default function App() {
                                     />
                                     <StatCard 
                                         title={t.dashboard.notStartedUV} 
-                                        value={networkDisciples.filter(d => d.universidadeDaVida === 'Não').length} 
+                                        value={getDashboardValue('naoIniciouUV')} 
                                         icon={Book} 
                                         colorBg="bg-red-500" 
                                         shadowColor="shadow-red-200" 
@@ -749,7 +920,7 @@ export default function App() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
                                     <StatCard 
                                         title={t.dashboard.cd1} 
-                                        value={getCountByCourse('CD1')} 
+                                        value={getDashboardValue('cd1')} 
                                         icon={Award} 
                                         colorBg="bg-cyan-400" 
                                         shadowColor="shadow-cyan-200" 
@@ -758,7 +929,7 @@ export default function App() {
                                     />
                                     <StatCard 
                                         title={t.dashboard.cd2} 
-                                        value={getCountByCourse('CD2')} 
+                                        value={getDashboardValue('cd2')} 
                                         icon={Award} 
                                         colorBg="bg-blue-600" 
                                         shadowColor="shadow-blue-200" 
@@ -767,7 +938,7 @@ export default function App() {
                                     />
                                     <StatCard 
                                         title={t.dashboard.cd3} 
-                                        value={getCountByCourse('CD3')} 
+                                        value={getDashboardValue('cd3')} 
                                         icon={Award} 
                                         colorBg="bg-blue-900" 
                                         shadowColor="shadow-blue-300" 
@@ -776,7 +947,7 @@ export default function App() {
                                     />
                                     <StatCard 
                                         title={t.dashboard.notStartedCD} 
-                                        value={networkDisciples.filter(d => d.capacitacaoDestino === 'Não Iniciou').length} 
+                                        value={getDashboardValue('naoIniciouCD')} 
                                         icon={Book} 
                                         colorBg="bg-red-500" 
                                         shadowColor="shadow-red-200" 

@@ -14,3 +14,14 @@ export interface PaginatedResponse<T> {
   limit: number;
   totalPages: number;
 }
+
+export interface ImportacaoExcelErro {
+  linha: number;
+  motivo: string;
+}
+
+export interface ImportacaoExcelResponse {
+  totalLinhas: number;
+  criados: number;
+  erros: ImportacaoExcelErro[];
+}
