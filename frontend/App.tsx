@@ -16,6 +16,7 @@ import { PreparacaoEstudo } from './components/study/PreparacaoEstudo';
 import { useAuth } from './contexts/AuthContext';
 import { useLanguage } from './contexts/LanguageContext';
 import { usuarioService, dashboardService } from './services/api';
+import shepherLogo from './assets/shepher-logo.svg';
 
 export default function App() {
     const { user, login, logout, isLoading } = useAuth();
@@ -424,7 +425,7 @@ export default function App() {
                         
                         <div className="w-24 h-24 md:w-32 md:h-32 mx-auto mb-6 md:mb-8 shadow-xl shadow-blue-500/30 rotate-3 transform hover:rotate-6 transition duration-500 rounded-[1.5rem] md:rounded-[2rem] overflow-hidden bg-white">
                             <img 
-                                src="https://graph.facebook.com/ministerioAliancaSP/picture?type=large" 
+                                src={shepherLogo}
                                 alt="Logo Ministério Aliança" 
                                 className="w-full h-full object-cover"
                                 onError={(e: any) => {e.target.onerror = null; e.target.parentElement.innerHTML = '<div class="w-full h-full bg-blue-600 flex items-center justify-center text-white"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg></div>'}}
@@ -515,7 +516,7 @@ export default function App() {
                         <div className="flex items-center gap-4 text-blue-700 dark:text-blue-400 mb-12 px-2">
                             <div className="w-12 h-12 rounded-2xl overflow-hidden shadow-lg shadow-blue-500/30 bg-white flex-shrink-0">
                                 <img 
-                                    src="https://graph.facebook.com/ministerioAliancaSP/picture?type=large" 
+                                    src={shepherLogo}
                                     alt="Logo" 
                                     className="w-full h-full object-cover"
                                 />
